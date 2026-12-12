@@ -66,7 +66,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 <div class="wrap">
   <header>
     <div class="brand">JobFit</div>
-    <label class="demo"><input type="checkbox" id="demo"> Demo mode (no backend)</label>
+
   </header>
 
   <h1>Who fits this job best?</h1>
@@ -89,120 +89,316 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
   </div>
 
   <div id="status"></div>
-  <section class="results" id="results" hidden>
-    <h2 id="rtitle"></h2>
-    <div id="list"></div>
-  </section>
+
+<section class="results" id="results" hidden>
+  <h2 id="rtitle"></h2>
+  <div id="list"></div>
+
+  <h2 id="skippedTitle" hidden>Skipped CVs</h2>
+  <div id="skippedList"></div>
+</section>
 </div>
 
 <script>
 // ===== Backend config: change this to your backend URL =====
-const API_URL = "http://localhost:8000";
-// Expected: POST {API_URL}/api/rank  (multipart/form-data: jd, top_n, cvs[])
-// Response JSON: { results: [ { filename, score (0-100), matched_skills: [], missing_skills: [], summary } ] }
+
+const API_URL = "http://127.0.0.1:8000";
 
 const $ = id => document.getElementById(id);
-const jd = $("jd"), files = $("files"), send = $("send"), picker = $("picker");
+
+const jd = $("jd");
+const files = $("files");
+const send = $("send");
+const picker = $("picker");
+
 let cvs = [];
 
-function refresh(){
-  files.innerHTML = "";
-  cvs.forEach((f, i) => {
-    const d = document.createElement("div"); d.className = "file";
-    const s = document.createElement("span"); s.textContent = f.name; s.title = f.name;
-    const b = document.createElement("button"); b.type = "button"; b.textContent = "\u00d7";
-    b.setAttribute("aria-label", "Remove " + f.name);
-    b.onclick = () => { cvs.splice(i, 1); refresh(); };
-    d.append(s, b); files.append(d);
-  });
-  send.disabled = !(jd.value.trim() && cvs.length);
+function refresh() {
+    files.innerHTML = "";
+
+    cvs.forEach((f, i) => {
+        const d = document.createElement("div");
+        d.className = "file";
+
+        const s = document.createElement("span");
+        s.textContent = f.name;
+        s.title = f.name;
+
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = "\u00d7";
+        b.setAttribute("aria-label", "Remove " + f.name);
+
+        b.onclick = () => {
+            cvs.splice(i, 1);
+            refresh();
+        };
+
+        d.append(s, b);
+        files.append(d);
+    });
+
+    send.disabled = !(jd.value.trim() && cvs.length);
 }
-function addFiles(list){
-  for (const f of list){
-    if (!cvs.some(c => c.name === f.name && c.size === f.size)) cvs.push(f);
-  }
-  refresh();
+
+function addFiles(list) {
+    for (const f of list) {
+        const allowed = /\.(pdf|docx|doc|txt)$/i.test(f.name);
+
+        if (!allowed) continue;
+
+        if (f.size > 5 * 1024 * 1024) {
+            alert(f.name + " exceeds the 5 MB file limit.");
+            continue;
+        }
+
+        if (!cvs.some(c => c.name === f.name && c.size === f.size)) {
+            cvs.push(f);
+        }
+    }
+
+    if (cvs.length > 50) {
+        cvs = cvs.slice(0, 50);
+        alert("Maximum 50 CVs allowed.");
+    }
+
+    refresh();
 }
+
 jd.addEventListener("input", () => {
-  jd.style.height = "auto"; jd.style.height = Math.min(jd.scrollHeight, 320) + "px"; refresh();
+    jd.style.height = "auto";
+    jd.style.height = Math.min(jd.scrollHeight, 320) + "px";
+    refresh();
 });
+
 $("attach").onclick = () => picker.click();
-picker.onchange = () => { addFiles(picker.files); picker.value = ""; };
+
+picker.onchange = () => {
+    addFiles(picker.files);
+    picker.value = "";
+};
 
 const comp = $("composer");
-["dragenter","dragover"].forEach(e => comp.addEventListener(e, ev => { ev.preventDefault(); comp.classList.add("drag"); }));
-["dragleave","drop"].forEach(e => comp.addEventListener(e, ev => { ev.preventDefault(); comp.classList.remove("drag"); }));
-comp.addEventListener("drop", ev => addFiles(ev.dataTransfer.files));
 
-function mock(n){
-  const base = [
-    ["Ayesha_Khan_CV.pdf", 91, ["Python","Flask","SQL","Machine Learning"], ["Docker"], "Strong match on required skills, 3 years of relevant experience."],
-    ["Bilal_Ahmed_Resume.pdf", 78, ["Python","SQL"], ["Flask","Docker"], "Good Python and SQL base, missing web framework experience."],
-    ["Sana_Malik_CV.docx", 64, ["Python"], ["SQL","Flask","Machine Learning"], "Relevant background but few of the required skills."],
-    ["Usman_Tariq_CV.pdf", 41, ["SQL"], ["Python","Flask","Machine Learning"], "Mostly database work, limited overlap with this role."]
-  ];
-  const r = base.map(([filename, score, matched_skills, missing_skills, summary]) => ({filename, score, matched_skills, missing_skills, summary}));
-  return n ? r.slice(0, n) : r;
-}
+["dragenter", "dragover"].forEach(e => {
+    comp.addEventListener(e, ev => {
+        ev.preventDefault();
+        comp.classList.add("drag");
+    });
+});
 
-async function run(){
-  const n = parseInt($("topn").value, 10);
-  const st = $("status"); st.innerHTML = "";
-  send.disabled = true; send.innerHTML = '<span class="spin"></span>Ranking...';
-  try{
-    let results;
-    if ($("demo").checked){
-      await new Promise(r => setTimeout(r, 700)); results = mock(n);
-    } else {
-      const fd = new FormData();
-      fd.append("jd", jd.value.trim()); fd.append("top_n", n);
-      cvs.forEach(f => fd.append("cvs", f));
-      const res = await fetch(API_URL + "/api/rank", {method: "POST", body: fd});
-      if (!res.ok) throw new Error("Backend returned " + res.status);
-      results = (await res.json()).results;
+["dragleave", "drop"].forEach(e => {
+    comp.addEventListener(e, ev => {
+        ev.preventDefault();
+        comp.classList.remove("drag");
+    });
+});
+
+comp.addEventListener("drop", ev => {
+    addFiles(ev.dataTransfer.files);
+});
+
+async function run() {
+    const n = parseInt($("topn").value, 10);
+    const st = $("status");
+
+    st.innerHTML = "";
+
+    send.disabled = true;
+    send.innerHTML = '<span class="spin"></span>Ranking...';
+
+    $("results").hidden = true;
+
+    try {
+        const fd = new FormData();
+
+        fd.append("jd", jd.value.trim());
+        fd.append("top_n", n);
+
+        cvs.forEach(f => {
+            fd.append("cvs", f);
+        });
+
+        const res = await fetch(API_URL + "/api/rank", {
+            method: "POST",
+            body: fd
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+            throw new Error(data.detail || "Backend error: " + res.status);
+        }
+
+        show(data.results || [], data.skipped || []);
+
+    } catch (e) {
+        const m = document.createElement("div");
+        m.className = "msg err";
+
+        m.textContent =
+            "Could not complete ranking: " + e.message +
+            ". Make sure the backend is running at " + API_URL;
+
+        st.append(m);
+
+    } finally {
+        send.textContent = "Rank candidates";
+        refresh();
     }
-    show(results, n);
-  } catch(e){
-    const m = document.createElement("div"); m.className = "msg err";
-    m.textContent = "Could not reach the ranking service (" + e.message + "). Check that the backend is running at " + API_URL + ", or turn on Demo mode.";
-    st.append(m);
-  } finally {
-    send.textContent = "Rank candidates"; refresh();
-  }
 }
+
 send.onclick = run;
 
-function colorFor(s){ return s >= 75 ? "var(--good)" : s >= 50 ? "var(--mid)" : "var(--low)"; }
-function show(results, n){
-  const sorted = [...results].sort((a, b) => b.score - a.score);
-  const shown = n ? sorted.slice(0, n) : sorted;
-  $("rtitle").textContent = "Top " + shown.length + " of " + sorted.length + " candidates";
-  const list = $("list"); list.innerHTML = "";
-  shown.forEach((r, i) => {
-    const row = document.createElement("div"); row.className = "row";
-    const pct = Math.round(r.score);
-    const head = document.createElement("div"); head.className = "head";
-    const rk = document.createElement("div"); rk.className = "rank"; rk.textContent = "#" + (i + 1);
-    const nm = document.createElement("div"); nm.className = "name"; nm.textContent = r.filename; nm.title = r.filename;
-    const pc = document.createElement("div"); pc.className = "pct"; pc.textContent = pct + "%"; pc.style.color = colorFor(pct);
-    head.append(rk, nm, pc);
-    const meter = document.createElement("div"); meter.className = "meter";
-    meter.innerHTML = '<i style="width:' + pct + '%;background:' + colorFor(pct) + '"></i>';
-    row.append(head, meter);
-    [["Matched", r.matched_skills, "ok"], ["Missing", r.missing_skills, "miss"]].forEach(([label, arr, cls]) => {
-      if (!arr || !arr.length) return;
-      const t = document.createElement("div"); t.className = "tags";
-      const l = document.createElement("small"); l.textContent = label; t.append(l);
-      arr.forEach(s => { const x = document.createElement("span"); x.className = "tag " + cls; x.textContent = s; t.append(x); });
-      row.append(t);
-    });
-    if (r.summary){ const p = document.createElement("p"); p.className = "sum"; p.textContent = r.summary; row.append(p); }
-    list.append(row);
-  });
-  $("results").hidden = false;
-  $("results").scrollIntoView({behavior: "smooth", block: "start"});
+function colorFor(s) {
+    return s >= 75
+        ? "var(--good)"
+        : s >= 50
+        ? "var(--mid)"
+        : "var(--low)";
 }
+
+function show(results, skipped) {
+    const list = $("list");
+    list.innerHTML = "";
+
+    $("rtitle").textContent =
+        "Ranked Candidates (" + results.length + ")";
+
+    results.forEach((r, i) => {
+        const row = document.createElement("div");
+        row.className = "row";
+
+        const score = Number(r.score);
+        const validScore = Number.isFinite(score);
+        const pct = validScore ? Math.max(0, Math.min(100, score)) : 0;
+
+        const head = document.createElement("div");
+        head.className = "head";
+
+        const rank = document.createElement("div");
+        rank.className = "rank";
+        rank.textContent = "#" + (i + 1);
+
+        const name = document.createElement("div");
+        name.className = "name";
+        name.textContent = r.filename;
+        name.title = r.filename;
+
+        const pc = document.createElement("div");
+        pc.className = "pct";
+        pc.textContent = validScore ? pct.toFixed(2) + "%" : "N/A";
+        pc.style.color = colorFor(pct);
+
+        head.append(rank, name, pc);
+        row.append(head);
+
+        const meter = document.createElement("div");
+        meter.className = "meter";
+
+        const fill = document.createElement("i");
+        fill.style.width = pct + "%";
+        fill.style.background = colorFor(pct);
+
+        meter.append(fill);
+        row.append(meter);
+
+        [
+            ["Matched Skills", r.matched_skills, "ok"],
+            ["Missing Skills", r.missing_skills, "miss"]
+        ].forEach(([label, arr, cls]) => {
+            const t = document.createElement("div");
+            t.className = "tags";
+
+            const l = document.createElement("small");
+            l.textContent = label + ":";
+            t.append(l);
+
+            if (!arr || arr.length === 0) {
+                const x = document.createElement("span");
+                x.className = "tag";
+                x.textContent = "None";
+                t.append(x);
+            } else {
+                arr.forEach(skill => {
+                    const x = document.createElement("span");
+                    x.className = "tag " + cls;
+                    x.textContent = skill;
+                    t.append(x);
+                });
+            }
+
+            row.append(t);
+        });
+
+
+// Experience
+const exp = document.createElement("p");
+exp.className = "sum";
+exp.textContent = "Experience: " +
+    (r.experience_years !== null && r.experience_years !== undefined
+        ? r.experience_years + " Years"
+        : "Not mentioned");
+row.append(exp);
+
+// Other Skills
+const other = document.createElement("div");
+other.className = "tags";
+
+const otherLabel = document.createElement("small");
+otherLabel.textContent = "Other Skills:";
+other.append(otherLabel);
+
+if (!r.other_skills || r.other_skills.length === 0) {
+    const x = document.createElement("span");
+    x.className = "tag";
+    x.textContent = "None";
+    other.append(x);
+} else {
+    r.other_skills.forEach(skill => {
+        const x = document.createElement("span");
+        x.className = "tag";
+        x.textContent = skill;
+        other.append(x);
+    });
+}
+
+row.append(other);
+        list.append(row);
+    });
+
+    const skippedTitle = $("skippedTitle");
+    const skippedList = $("skippedList");
+
+    skippedList.innerHTML = "";
+
+    skippedTitle.hidden = skipped.length === 0;
+
+    skipped.forEach(f => {
+        const item = document.createElement("div");
+        item.className = "row";
+
+        const name = document.createElement("strong");
+        name.textContent = f.filename;
+
+        const reason = document.createElement("p");
+        reason.className = "sum";
+        reason.textContent = "Reason: " + f.reason;
+
+        item.append(name, reason);
+        skippedList.append(item);
+    });
+
+    $("results").hidden = false;
+
+    $("results").scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+    });
+}
+
 refresh();
+
 </script>
 </body>
 </html>
