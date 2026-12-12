@@ -26,13 +26,26 @@ MAX_FILES = 50
 MAX_FILE_MB = 5
 
 
+
 def _summary(m: dict) -> str:
-    text = (f"Skills {m['skills_score']:.0f}%, experience {m['experience_score']:.0f}%, "
-            f"education {m['education_score']:.0f}%.")
-    good = [e for e in m.get("semantic_evidence", []) if e.get("status") == "potential_match"]
+    def format_score(value):
+        return f"{value:.0f}%" if value is not None else "N/A"
+
+    text = (
+        f"Skills {format_score(m.get('skills_score'))}, "
+        f"experience {format_score(m.get('experience_score'))}, "
+        f"education {format_score(m.get('education_score'))}."
+    )
+
+    good = [
+        e for e in m.get("semantic_evidence", [])
+        if e.get("status") == "potential_match"
+    ]
+
     if good:
-        best = max(good, key=lambda e: e["similarity"])
+        best = max(good, key=lambda e: e.get("similarity") or 0)
         text += f" Best evidence: \"{best['cv_evidence'][:120]}\""
+
     return text
 
 
@@ -58,12 +71,14 @@ async def rank(jd: str = Form(...), top_n: int = Form(10), cvs: List[UploadFile]
             skipped.append({"filename": f.filename, "reason": str(e)})
             continue
         results.append({
-            "filename": f.filename,
-            "score": m["final_score"],
-            "matched_skills": sorted(m["matched_skills"]),
-            "missing_skills": sorted(m["missing_skills"]),
-            "summary": _summary(m),
-        })
+    "filename": f.filename,
+    "score": m["final_score"],
+    "experience_years": m["experience_years"],
+    "matched_skills": m["matched_skills"],
+    "missing_skills": m["missing_skills"],
+    "other_skills": m["other_skills"],
+
+})
 
     results.sort(key=lambda r: r["score"], reverse=True)
     if top_n and top_n > 0:

@@ -79,12 +79,17 @@ def extract_text_info(text):
         if contains_skill(text_lower, skill):
             found_soft_skills.append(skill)
 
+
+
     # 3. Experience
     experience_pattern = (
-        r"\b(\d+)\s*\+?\s*years?"
-        r"(?:\s+of)?\s+experience\b"
+        r"\b(\d+)\s*\+?\s*(?:years?|yrs?)"
+        r"(?:\s+of)?"
+        r"(?:\s+[a-z-]+){0,3}"
+        r"\s+experience\b"
     )
     experience = re.findall(experience_pattern, text_lower)
+
 
     # 4. Education level
     education_patterns = {

@@ -75,17 +75,11 @@ def match_candidate(jd_text, cv_text):
     else:
         soft_score = None
 
+
+
     # 4. Experience matching
-    jd_exp = (
-        int(jd_info["experience_years"][0])
-        if jd_info["experience_years"]
-        else None
-    )
-    cv_exp = (
-        int(cv_info["experience_years"][0])
-        if cv_info["experience_years"]
-        else None
-    )
+    jd_exp = int(jd_info["experience_years"][0]) if jd_info["experience_years"] else None
+    cv_exp = int(cv_info["experience_years"][0]) if cv_info["experience_years"] else None
 
     if jd_exp is None:
         experience_score = None
@@ -97,6 +91,7 @@ def match_candidate(jd_text, cv_text):
         experience_score = (cv_exp / jd_exp) * 100
     else:
         experience_score = None
+
 
     # 5. Education matching
     jd_education = set(jd_info["education"])
@@ -159,7 +154,7 @@ def match_candidate(jd_text, cv_text):
     else:
         final_score = None
 
-    
+
     if education_status == "mismatch":
         candidate_status = "education_mismatch"
     elif education_status == "manual_review":
@@ -198,6 +193,8 @@ def match_candidate(jd_text, cv_text):
         ),
         "matched_skills": sorted(matched_skills),
         "missing_skills": sorted(missing_skills),
+        "experience_years": cv_exp,
+        "other_skills": sorted(cv_skills - jd_skills),
         "matched_soft_skills": sorted(matched_soft),
         "missing_soft_skills": sorted(jd_soft - cv_soft),
         "semantic_evidence": semantic_evidence
@@ -243,7 +240,7 @@ def rank_candidates(jd_text, candidates):
 
     return ranked
 
-    
+
 # SEMANTIC SCORE POLICY:
 # semantic_score is report-only and is not included in final_score.
 # final_score is calculated using skills, experience, education,
