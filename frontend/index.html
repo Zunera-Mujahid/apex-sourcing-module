@@ -90,6 +90,48 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 
   <div id="status"></div>
 
+<section class="composer" id="sourceComposer" style="margin-top:24px">
+  <h2 style="margin:4px 6px 12px">Find Candidates with Apify</h2>
+  <p class="sub" style="margin:0 6px 14px">
+    Discover public candidate profiles by job title and location.
+    Discovery results are not ranked candidates.
+  </p>
+
+  <input id="sourceTitle" type="text"
+    placeholder="Job title (e.g. Software Engineer)"
+    style="width:100%;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit">
+
+  <input id="sourceLocation" type="text"
+    placeholder="Location (e.g. Lahore, Pakistan)"
+    style="width:100%;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit">
+
+  <input id="sourceKeywords" type="text"
+    placeholder="Keywords (e.g. Python, FastAPI)"
+    style="width:100%;padding:12px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit">
+
+  <div class="bar">
+    <label class="top">Maximum candidates
+      <select id="sourceMax">
+        <option>5</option>
+        <option>10</option>
+        <option>20</option>
+        <option>50</option>
+      </select>
+    </label>
+
+    <button class="send" id="sourceBtn" type="button">
+      Search Candidates
+    </button>
+  </div>
+</section>
+
+<section class="results" id="sourceResults" hidden>
+  <h2 id="sourceResultTitle">Discovered Candidates</h2>
+  <div id="sourceList"></div>
+</section>
+
+<div id="sourceStatus"></div>
+
 <section class="results" id="results" hidden>
   <h2 id="rtitle"></h2>
   <div id="list"></div>
@@ -398,6 +440,96 @@ row.append(other);
 }
 
 refresh();
+
+const sourceBtn = $("sourceBtn");
+
+async function searchCandidates() {
+  const jobTitle = $("sourceTitle").value.trim();
+  const location = $("sourceLocation").value.trim();
+  const keywords = $("sourceKeywords").value.trim();
+  const maxResults = $("sourceMax").value;
+
+  if (!jobTitle || !location) {
+    $("sourceStatus").textContent =
+      "Please enter both job title and location.";
+    return;
+  }
+
+  sourceBtn.disabled = true;
+  sourceBtn.textContent = "Searching...";
+  $("sourceStatus").textContent = "Fetching candidates from Apify...";
+  $("sourceResults").hidden = true;
+
+  try {
+    const formData = new FormData();
+    formData.append("job_title", jobTitle);
+    formData.append("location", location);
+    formData.append("max_results", maxResults);
+    formData.append("keywords", keywords);
+
+    const response = await fetch(`${API_URL}/api/source`, {
+      method: "POST",
+      body: formData
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.detail || "Candidate search failed.");
+    }
+
+    const list = $("sourceList");
+    list.replaceChildren();
+
+    $("sourceResultTitle").textContent =
+      `Discovered Candidates (${data.count})`;
+
+    data.candidates.forEach(candidate => {
+      const card = document.createElement("div");
+      card.style.cssText =
+        "padding:14px;margin:10px 0;border:1px solid var(--line);border-radius:12px";
+
+      const name = document.createElement("h3");
+      name.textContent = candidate.name || "Name unavailable";
+      card.appendChild(name);
+
+      const details = document.createElement("p");
+      details.textContent = [
+        candidate.headline,
+        candidate.currentCompany,
+        candidate.location
+      ].filter(Boolean).join(" • ") || "No additional details available";
+
+      card.appendChild(details);
+
+      const profileUrl = candidate.linkedinUrl || "";
+
+      if (profileUrl.startsWith("https://www.linkedin.com/")) {
+        const link = document.createElement("a");
+        link.href = profileUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "View LinkedIn Profile";
+        card.appendChild(link);
+      }
+
+      list.appendChild(card);
+    });
+
+    $("sourceResults").hidden = false;
+    $("sourceStatus").textContent =
+      data.count ? "Candidate discovery completed." :
+      "No candidates found. Try different search details.";
+
+  } catch (error) {
+    $("sourceStatus").textContent = error.message;
+  } finally {
+    sourceBtn.disabled = false;
+    sourceBtn.textContent = "Search Candidates";
+  }
+}
+
+sourceBtn.addEventListener("click", searchCandidates);
 
 </script>
 </body>
