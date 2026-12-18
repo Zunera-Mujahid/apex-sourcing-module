@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.rank_api import router
-
+from backend.apify_source import router as apify_router
 app = FastAPI(
     title="APEX Candidate Ranking API",
     description="CV and Job Description Matching System",
@@ -19,7 +19,7 @@ app.add_middleware(
 )
 
 app.include_router(router)
-
+app.include_router(apify_router)
 
 @app.get("/")
 def home():
